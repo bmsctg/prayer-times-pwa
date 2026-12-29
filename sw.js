@@ -1,5 +1,5 @@
 // Service Worker for Prayer Times
-const CACHE_NAME = 'prayer-times-v9';
+const CACHE_NAME = 'prayer-times-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -41,6 +41,14 @@ self.addEventListener('fetch', event => {
   // Only intercept GET requests
   if (event.request.method !== 'GET') return;
 
+  // Prayer data changes daily: network-first, cached under one key without the
+  // ?v= query so the offline fallback is always the latest copy.
+  const url = new URL(event.request.url);
+  if (url.origin === self.location.origin && url.pathname.endsWith('/ifis-data.json')) {
+    event.respondWith(networkFirstData(event.request, url.origin + url.pathname));
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then(cachedResponse => {
       const fetchPromise = fetch(event.request).then(networkResponse => {
@@ -58,6 +66,22 @@ self.addEventListener('fetch', event => {
     })
   );
 });
+
+async function networkFirstData(request, cacheKey) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      await cache.put(cacheKey, response.clone());
+      return response;
+    }
+    return (await cache.match(cacheKey)) || response;
+  } catch (err) {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+    throw err;
+  }
+}
 
 // Push Event - Triggered by Cloudflare Worker when prayer time arrives
 self.addEventListener('push', event => {
