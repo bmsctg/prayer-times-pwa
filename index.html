@@ -2,9 +2,9 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f5132" />
-  <meta name="description" content="Accurate Islamic prayer times in Sweden with push notifications, offline support, and Qibla compass." />
+  <meta name="description" content="Accurate Islamic prayer times in Sweden with prayer alerts, offline support, and Qibla compass." />
   <title>Prayer Times – Sweden</title>
   
   <!-- jsPDF & AutoTable for client-side PDF export -->
@@ -121,6 +121,21 @@
       <button type="button" id="next-day-btn" class="nav-btn" aria-label="Next day">&#8250;</button>
     </div>
 
+    <!-- PWA Install Banner -->
+    <div id="pwa-install-banner" class="pwa-install-banner" style="display: none;">
+      <div class="pwa-banner-content">
+        <div class="pwa-icon-box">📱</div>
+        <div class="pwa-text-box">
+          <strong>Install App on Device</strong>
+          <span>Quick access and offline prayer times</span>
+        </div>
+      </div>
+      <div class="pwa-banner-actions">
+        <button type="button" id="pwa-install-btn" class="btn-pwa-install">Install</button>
+        <button type="button" id="pwa-dismiss-btn" class="btn-pwa-dismiss" aria-label="Dismiss">&times;</button>
+      </div>
+    </div>
+
     <!-- Graphical & Live Magnetometer Qibla Compass Card (2nd Section) -->
     <div class="qibla-card glass-card">
       <div class="qibla-header">
@@ -166,7 +181,7 @@
         <label class="notify-toggle">
           <input type="checkbox" id="notify-check" />
           <span class="notify-slider"></span>
-          <span class="notify-label-text">Web & Push Alerts</span>
+          <span class="notify-label-text">Prayer Alerts</span>
         </label>
         <button type="button" id="test-notify-btn" class="btn-secondary btn-sm">Test Alert</button>
       </div>
@@ -200,19 +215,19 @@
       <p id="notify-status" class="notify-status">Checking notification status...</p>
     </div>
 
-    <!-- Guaranteed Phone System Alarms (.ics Sync Card) -->
+    <!-- Phone Calendar Alarms (.ics Sync Card) -->
     <div class="calendar-card glass-card">
       <div class="calendar-header">
         <div class="calendar-title-group">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" class="cal-icon">
             <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2zm-7 5h5v5h-5z"/>
           </svg>
-          <span class="calendar-title">Guaranteed Phone Lock-Screen Alarms</span>
+          <span class="calendar-title">Phone Calendar Alarms</span>
         </div>
-        <span class="badge-guaranteed">100% Reliable</span>
+        <span class="badge-guaranteed">Works when closed</span>
       </div>
       <p class="calendar-desc">
-        Sync 30 days of prayer alarms directly into your iPhone / Android native system calendar (Apple Calendar or Google Calendar). Updating your selection automatically updates active alarms and removes unselected ones.
+        Add the next 30 days of prayer alarms to your phone's calendar, so they ring even when this app is closed. Sync again after 30 days, or whenever you change your city or selected prayers.
       </p>
 
       <div class="calendar-actions">
@@ -263,25 +278,25 @@
   </div>
 
   <!-- Device Setup & Help Guide Modal -->
-  <div id="help-modal" class="modal-backdrop" style="display: none;" aria-hidden="true" role="dialog">
+  <div id="help-modal" class="modal-backdrop" style="display: none;" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
     <div class="modal-card glass-card">
       <div class="modal-header">
         <div class="modal-title-group">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" class="modal-icon">
             <path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/>
           </svg>
-          <h3>Device Setup & Help Guide</h3>
+          <h3 id="help-modal-title">Device Setup & Help Guide</h3>
         </div>
         <button type="button" id="close-help-modal-btn" class="modal-close-btn" aria-label="Close guide">&times;</button>
       </div>
 
       <div class="modal-body">
-        <p class="modal-intro">Follow these simple steps for your device to get background prayer alerts, 100% reliable alarms, and live Qibla compass.</p>
+        <p class="modal-intro">Choose your device to set up prayer alerts, calendar alarms and the live Qibla compass. Prayer Alerts only work while the app is open. For alarms when it is closed, use the calendar alarms.</p>
 
         <div class="device-tabs">
           <button type="button" class="tab-btn active" data-tab="ios">🍎 iPhone / iPad</button>
           <button type="button" class="tab-btn" data-tab="android">🤖 Android</button>
-          <button type="button" class="tab-btn" data-tab="desktop">💻 Desktop / PC</button>
+          <button type="button" class="tab-btn" data-tab="desktop">💻 Desktop</button>
         </div>
 
         <!-- iOS Content -->
@@ -296,15 +311,15 @@
           <div class="step-card">
             <span class="step-num">2</span>
             <div class="step-content">
-              <strong>Enable Push Alerts (iOS 16.4+)</strong>
-              <p>Open the app from your <strong>Home Screen</strong>, toggle on <em>"Web & Push Alerts"</em>, and tap <strong>Allow</strong> when prompted for notifications.</p>
+              <strong>Prayer Alerts (iOS 16.4+)</strong>
+              <p>Open the app from your <strong>Home Screen</strong>, turn on <em>"Prayer Alerts"</em>, and tap <strong>Allow</strong>. Alerts arrive while the app is open on screen.</p>
             </div>
           </div>
           <div class="step-card">
             <span class="step-num">3</span>
             <div class="step-content">
-              <strong>Guaranteed Alarms (Apple Calendar)</strong>
-              <p>Tap <strong>"Sync / Update Selected Alarms in Calendar"</strong>. Safari will prompt to subscribe/import 30 days of prayer alarms straight into your iPhone's Apple Calendar with lock-screen alerts.</p>
+              <strong>Calendar Alarms (Apple Calendar)</strong>
+              <p>Tap <strong>"Sync / Update Selected Alarms in Calendar"</strong>. Open the downloaded file and add the events to Apple Calendar to get lock-screen alerts for 30 days. Then sync again.</p>
             </div>
           </div>
           <div class="step-card">
@@ -328,15 +343,15 @@
           <div class="step-card">
             <span class="step-num">2</span>
             <div class="step-content">
-              <strong>Push & Background Alerts</strong>
-              <p>Turn on <em>"Web & Push Alerts"</em> and tap <strong>Allow</strong>. For uninterrupted notifications, ensure battery optimization for this app is set to 'Unrestricted' in Android Settings.</p>
+              <strong>Prayer Alerts</strong>
+              <p>Turn on <em>"Prayer Alerts"</em> and tap <strong>Allow</strong>. Alerts arrive while the app is open; Android may pause them when it is in the background.</p>
             </div>
           </div>
           <div class="step-card">
             <span class="step-num">3</span>
             <div class="step-content">
-              <strong>Guaranteed Lock-Screen Alarms</strong>
-              <p>Tap <strong>"Sync / Update Selected Alarms in Calendar"</strong> to download the `.ics` file, then open it with <strong>Google Calendar</strong> or your calendar app to import all 30 days of prayer alarms.</p>
+              <strong>Calendar Alarms</strong>
+              <p>Tap <strong>"Sync / Update Selected Alarms in Calendar"</strong> to download a calendar file (.ics), then open it with your calendar app. If Google Calendar cannot import it on your phone, import it at calendar.google.com on a computer. Sync again after 30 days.</p>
             </div>
           </div>
           <div class="step-card">
@@ -361,7 +376,7 @@
             <span class="step-num">2</span>
             <div class="step-content">
               <strong>Desktop Notifications</strong>
-              <p>Enable <em>"Web & Push Alerts"</em> to get system tray notifications for prayer times even when the browser tab is closed.</p>
+              <p>Turn on <em>"Prayer Alerts"</em> to get desktop notifications at prayer times. Keep the app or browser tab open.</p>
             </div>
           </div>
           <div class="step-card">
@@ -373,22 +388,14 @@
           </div>
         </div>
 
-      </div>
-    </div>
-  </div>
+        <h4 class="help-subtitle">About the prayer times</h4>
+        <ul class="help-notes">
+          <li><strong>Islamiska Förbundet (IFIS)</strong> is loaded for Stockholm and Göteborg only. Other cities show the times of one of those two, so Aladhan is usually more accurate there.</li>
+          <li><strong>Aladhan (MWL)</strong> calculates times for your chosen city with the Muslim World League method.</li>
+          <li>If IFIS has not published a date yet, the app shows Aladhan times and says so below the list.</li>
+        </ul>
 
-  <!-- Floating PWA Install Banner -->
-  <div id="pwa-install-banner" class="pwa-install-banner" style="display: none;">
-    <div class="pwa-banner-content">
-      <div class="pwa-icon-box">📱</div>
-      <div class="pwa-text-box">
-        <strong>Install App on Device</strong>
-        <span>Quick access & guaranteed prayer alerts</span>
       </div>
-    </div>
-    <div class="pwa-banner-actions">
-      <button type="button" id="pwa-install-btn" class="btn-pwa-install">Install</button>
-      <button type="button" id="pwa-dismiss-btn" class="btn-pwa-dismiss" aria-label="Dismiss">&times;</button>
     </div>
   </div>
 

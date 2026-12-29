@@ -34,6 +34,11 @@ const closeHelpModalBtn = document.getElementById('close-help-modal-btn');
 // Application State
 let dayOffset = 0;
 let ifisCache = null;
+let ifisLastRefresh = 0;
+const IFIS_REFRESH_MS = 10 * 60 * 1000;
+let loadToken = 0;
+let bannerToken = 0;
+let currentDayKey = null;
 let notifyInterval = null;
 let bannerInterval = null;
 let todayTimings = null;
@@ -361,6 +366,7 @@ async function fetchIfis(place, dateStr) {
         const hasData = Object.values(data).some(c => Object.keys(c).length > 0);
         if (hasData) {
           ifisCache = data;
+          ifisLastRefresh = Date.now();
           try {
             localStorage.setItem('ifis-data-cache', JSON.stringify(data));
           } catch (_) {}
@@ -390,7 +396,7 @@ async function fetchIfis(place, dateStr) {
 
   // 2. If the requested date is missing from cache, attempt a fresh network refresh
   let cityData = ifisCache ? ifisCache[place.ifisCity] : null;
-  if (!cityData || !cityData[dateStr]) {
+  if ((!cityData || !cityData[dateStr]) && Date.now() - ifisLastRefresh > IFIS_REFRESH_MS) {
     const refreshed = await loadFreshData();
     if (refreshed) {
       cityData = ifisCache ? ifisCache[place.ifisCity] : null;
@@ -526,6 +532,7 @@ async function loadPrayerTimes() {
   const place = getSelectedPlace();
   const date = getDateForOffset(dayOffset);
   const source = getSelectedSource();
+  const token = ++loadToken;
 
   prayerList.innerHTML = '<li><span class="prayer-name">Loading prayer times…</span></li>';
   if (dayOffset !== 0) clearBanner();
@@ -542,10 +549,14 @@ async function loadPrayerTimes() {
     try {
       timings = await fetchAladhan(place, toAladhanDate(date));
     } catch (e) {
+      if (token !== loadToken) return;
       prayerList.innerHTML = '<li><span class="prayer-name">Failed to load prayer times</span></li>';
       return;
     }
   }
+
+  // A newer request (city, day or midnight change) has replaced this one
+  if (token !== loadToken) return;
 
   const sunriseTime = timings.Sunrise || '--:--';
   const sunsetTime = timings.Sunset || timings.Maghrib || '--:--';
@@ -610,6 +621,7 @@ async function loadPrayerTimes() {
 
 // Next Prayer Countdown & Progress Bar
 function clearBanner() {
+  bannerToken += 1;
   if (bannerInterval) {
     clearInterval(bannerInterval);
     bannerInterval = null;
@@ -619,6 +631,7 @@ function clearBanner() {
 
 async function startNextPrayerBanner(todayTimings) {
   clearBanner();
+  const token = bannerToken;
   if (dayOffset !== 0) return;
 
   const banner = document.getElementById('next-prayer-banner');
@@ -715,7 +728,7 @@ async function startNextPrayerBanner(todayTimings) {
   if (!tomorrowTimings) {
     try { tomorrowTimings = await fetchAladhan(place, toAladhanDate(tomorrow)); } catch (_) {}
   }
-  if (!tomorrowTimings) return;
+  if (!tomorrowTimings || token !== bannerToken) return;
 
   const { next: tomorrowNext } = findNextFromTimings(tomorrowTimings, tomorrow);
   if (tomorrowNext) {
@@ -865,7 +878,7 @@ async function scheduleNotifications(timings) {
   notifyInterval = setInterval(checkAndNotify, 15000);
   checkAndNotify();
 
-  notifyStatus.textContent = `✓ ${upcoming} prayer alert${upcoming > 1 ? 's' : ''} active today. (Use 'Add 30-Day Alarms' below for 100% lock-screen alarms on mobile)`;
+  notifyStatus.textContent = `✓ ${upcoming} prayer alert${upcoming > 1 ? 's' : ''} active today. Keep the app open to receive them, or use the calendar alarms below.`;
 }
 
 // ── 30-Day Phone System Calendar (.ics) Alarm Generator & Manager ─────────
@@ -890,6 +903,8 @@ async function generateIcsCalendarAlarms(clearAll = false) {
   const events = [];
   const today = new Date();
   const selectedMap = clearAll ? {} : getNotifySelection();
+  // Must grow on every export, or calendars ignore a re-added prayer after a cancellation
+  const sequence = Math.floor(Date.now() / 1000);
 
   for (let d = 0; d < 30; d++) {
     const targetDate = new Date(today);
@@ -933,7 +948,7 @@ async function generateIcsCalendarAlarms(clearAll = false) {
           `DTSTART:${dtStart}`,
           `DTEND:${dtEnd}`,
           'STATUS:CONFIRMED',
-          'SEQUENCE:2',
+          `SEQUENCE:${sequence}`,
           `SUMMARY:🕌 ${prayer} Prayer Time (${t})`,
           `DESCRIPTION:It is time for ${prayer} prayer in ${place.name} (${t}).`,
           'BEGIN:VALARM',
@@ -944,7 +959,7 @@ async function generateIcsCalendarAlarms(clearAll = false) {
           'END:VEVENT'
         ].join('\r\n'));
       } else {
-        // Unselected or cleared prayer: STATUS:CANCELLED with SEQUENCE:99 to cancel in phone calendar
+        // Unselected or cleared prayer: STATUS:CANCELLED to cancel in phone calendar
         events.push([
           'BEGIN:VEVENT',
           `UID:${uid}`,
@@ -952,7 +967,7 @@ async function generateIcsCalendarAlarms(clearAll = false) {
           `DTSTART:${dtStart}`,
           `DTEND:${dtEnd}`,
           'STATUS:CANCELLED',
-          'SEQUENCE:99',
+          `SEQUENCE:${sequence}`,
           `SUMMARY:🕌 ${prayer} Prayer Time (Cancelled)`,
           'END:VEVENT'
         ].join('\r\n'));
@@ -998,7 +1013,6 @@ async function download30DaySchedule() {
   const statusEl = document.getElementById('download-status');
   const place = getSelectedPlace();
   const sourceKey = getSelectedSource();
-  const sourceName = sourceKey === 'ifis' ? 'Islamiska Förbundet (IFIS)' : 'Aladhan (MWL Method)';
 
   if (statusEl) statusEl.textContent = 'Generating 30-day prayer timetable PDF...';
   if (pdfBtn) pdfBtn.style.opacity = '0.5';
@@ -1011,8 +1025,10 @@ async function download30DaySchedule() {
     targetDate.setDate(today.getDate() + d);
 
     let timings = null;
+    let isFallback = false;
     if (sourceKey === 'ifis') timings = await fetchIfis(place, toIfisDate(targetDate));
     if (!timings) {
+      isFallback = sourceKey === 'ifis';
       try { timings = await fetchAladhan(place, toAladhanDate(targetDate)); } catch (_) {}
     }
 
@@ -1028,7 +1044,14 @@ async function download30DaySchedule() {
     const maghrib = timings.Maghrib || '--:--';
     const isha = timings.Isha || '--:--';
 
-    rows.push({ date: dateStr, day: dayName, fajr, sunrise, dhuhr, asr, sunset, maghrib, isha });
+    rows.push({ isFallback, date: dateStr, day: dayName, fajr, sunrise, dhuhr, asr, sunset, maghrib, isha });
+  }
+
+  const fallbackCount = rows.filter(r => r.isFallback).length;
+  const isMixed = fallbackCount > 0 && fallbackCount < rows.length;
+  let sourceName = 'Aladhan (MWL Method)';
+  if (sourceKey === 'ifis' && fallbackCount < rows.length) {
+    sourceName = `IFIS (${place.ifisCity})${isMixed ? ', * = Aladhan (MWL)' : ''}`;
   }
 
   const startDateStr = rows.length > 0 ? rows[0].date : toIfisDate(today);
@@ -1071,13 +1094,13 @@ async function download30DaySchedule() {
 
   doc.setFont('helvetica', 'normal');
   doc.text(`${place.name} (${place.country})`, 48, 28.5);
-  doc.text(`${startDateStr} to ${endDateStr} (30 Days)`, 138, 28.5);
+  doc.text(`${startDateStr} to ${endDateStr} (${rows.length} Days)`, 138, 28.5);
   doc.text(sourceName, 48, 34.5);
   doc.text(generatedDateStr, 138, 34.5);
 
   // Timetable AutoTable (Single Page Compact Layout)
   const head = [['Date', 'Day', 'Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Sunset', 'Maghrib', 'Isha']];
-  const body = rows.map(r => [r.date, r.day, r.fajr, r.sunrise, r.dhuhr, r.asr, r.sunset, r.maghrib, r.isha]);
+  const body = rows.map(r => [isMixed && r.isFallback ? `${r.date} *` : r.date, r.day, r.fajr, r.sunrise, r.dhuhr, r.asr, r.sunset, r.maghrib, r.isha]);
 
   doc.autoTable({
     startY: 43,
@@ -1114,6 +1137,17 @@ async function download30DaySchedule() {
     },
     margin: { left: 10, right: 10 }
   });
+
+  if (fallbackCount > 0) {
+    doc.setFontSize(8);
+    doc.setTextColor(51, 65, 85);
+    doc.text(
+      isMixed
+        ? '* IFIS had not published this date. Time from Aladhan (MWL Method).'
+        : 'IFIS had not published these dates. Times are from Aladhan (MWL Method).',
+      14, 281
+    );
+  }
 
   // Page Footer
   const pageCount = doc.internal.getNumberOfPages();
@@ -1233,6 +1267,7 @@ function handleGpsLocation() {
     });
 
     placeSelect.value = nearestKey;
+    localStorage.setItem('prayer-place', nearestKey);
     loadPrayerTimes();
     updateQiblaDisplay();
     showToast(`Detected location: ${PLACES[nearestKey].name}`, 'success');
@@ -1244,8 +1279,13 @@ function handleGpsLocation() {
 
 // Theme & Audio Controls
 function initThemeAndAudio() {
-  const savedTheme = localStorage.getItem('prayer-theme') || 'light';
-  document.documentElement.dataset.theme = savedTheme;
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+  const applyTheme = () => {
+    document.documentElement.dataset.theme =
+      localStorage.getItem('prayer-theme') || (systemDark.matches ? 'dark' : 'light');
+  };
+  applyTheme();
+  systemDark.addEventListener('change', applyTheme);
 
   themeToggleBtn.addEventListener('click', () => {
     const current = document.documentElement.dataset.theme;
@@ -1275,7 +1315,16 @@ function updateDayButtons() {
   prevDayBtn.disabled = isToday;
 }
 
+// Move an app left open (or resumed) past midnight on to the new day
+function checkDayRollover() {
+  if (toIfisDate(new Date()) === currentDayKey) return;
+  dayOffset = 0;
+  notifiedKeys = {};
+  refreshDayDependent();
+}
+
 function refreshDayDependent() {
+  currentDayKey = toIfisDate(new Date());
   loadHijriDate();
   loadPrayerTimes();
   updateDayButtons();
@@ -1358,6 +1407,11 @@ function init() {
         scheduleNotifications(todayTimings);
       }
     });
+  });
+
+  setInterval(checkDayRollover, 15000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkDayRollover();
   });
 
   // Help Modal Setup
@@ -1444,12 +1498,14 @@ function setupHelpModal() {
     helpModal.style.display = 'flex';
     helpModal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+    if (closeHelpModalBtn) closeHelpModalBtn.focus();
   };
 
   const closeModal = () => {
     helpModal.style.display = 'none';
     helpModal.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
+    helpModalBtn.focus();
   };
 
   helpModalBtn.addEventListener('click', openModal);
@@ -1462,6 +1518,21 @@ function setupHelpModal() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && helpModal.style.display === 'flex') {
       closeModal();
+    }
+  });
+
+  // Keep keyboard focus inside the open dialog
+  helpModal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const buttons = helpModal.querySelectorAll('button');
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   });
 

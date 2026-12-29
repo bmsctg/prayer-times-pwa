@@ -1,10 +1,10 @@
 {
-    "name": "Prayer Times Stockholm",
+    "name": "Prayer Times Sweden",
     "short_name": "Prayer Times",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#ffffff",
-    "theme_color": "#0f766e",
+    "theme_color": "#0f5132",
     "icons": [
       {
         "src": "icon-192.png",

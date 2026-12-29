@@ -1,5 +1,5 @@
 // Service Worker for Prayer Times
-const CACHE_NAME = 'prayer-times-v10';
+const CACHE_NAME = 'prayer-times-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -18,7 +18,8 @@ const ASSETS = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => {
-      return cache.addAll(ASSETS);
+      // Bypass the HTTP cache so a new version never installs old files
+      return cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' })));
     }).then(() => self.skipWaiting())
   );
 });

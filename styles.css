@@ -1019,6 +1019,7 @@ select:focus {
   width: 100%;
   max-width: 440px;
   max-height: 85vh;
+  padding: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1294,12 +1295,6 @@ select:focus {
 
 /* --- Floating PWA Install Banner --- */
 .pwa-install-banner {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: calc(100% - 32px);
-  max-width: 440px;
   background: var(--bg-card);
   border: 1px solid var(--primary-border);
   border-radius: var(--radius-md);
@@ -1308,10 +1303,7 @@ select:focus {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  box-shadow: 0 12px 32px rgba(15, 81, 50, 0.2);
-  z-index: 900;
-  animation: modalSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-sm);
 }
 
 .pwa-banner-content {
@@ -1389,3 +1381,21 @@ select:focus {
 }
 
 
+
+.help-subtitle {
+  margin: 20px 0 8px;
+  font-size: 0.95rem;
+  color: var(--text-main);
+}
+
+.help-notes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.help-notes li + li {
+  margin-top: 6px;
+}
