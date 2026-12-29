@@ -35,7 +35,7 @@
           <h1>Prayer Times</h1>
         </div>
         <div class="header-actions">
-          <button type="button" id="audio-toggle-btn" class="icon-btn" title="Toggle Adhan Chime" aria-label="Toggle audio">
+          <button type="button" id="audio-toggle-btn" class="icon-btn" title="Mute or unmute all sound" aria-label="Mute or unmute all sound">
             <svg id="audio-icon-on" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
               <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
             </svg>
@@ -186,8 +186,20 @@
         <button type="button" id="test-notify-btn" class="btn-secondary btn-sm">Test Alert</button>
       </div>
 
+      <div class="adhan-row">
+        <div class="notify-header">
+          <label class="notify-toggle">
+            <input type="checkbox" id="adhan-check" />
+            <span class="notify-slider"></span>
+            <span class="notify-label-text">Play Adhan at Prayer Time</span>
+          </label>
+          <button type="button" id="adhan-preview-btn" class="btn-secondary btn-sm">Preview</button>
+        </div>
+        <p id="adhan-status" class="notify-status"></p>
+      </div>
+
       <div class="prayer-select-container">
-        <span class="select-prayers-title">Notify for selected prayers:</span>
+        <span class="select-prayers-title">Alerts and adhan for:</span>
         <div id="prayer-selection-group" class="prayer-select-grid">
           <label class="prayer-chip">
             <input type="checkbox" class="prayer-select-check" data-prayer="Fajr" checked />
@@ -388,6 +400,13 @@
           </div>
         </div>
 
+        <h4 class="help-subtitle">Adhan</h4>
+        <ul class="help-notes">
+          <li>Turn on <strong>"Play Adhan at Prayer Time"</strong> to hear the full adhan. Tap <strong>Preview</strong> to test the sound.</li>
+          <li>The app must be open. Phones usually stop it when the screen locks or you switch apps, so use the calendar alarms for those times.</li>
+          <li>After opening the app, tap anywhere once. Browsers do not allow sound before the first tap.</li>
+        </ul>
+
         <h4 class="help-subtitle">About the prayer times</h4>
         <ul class="help-notes">
           <li><strong>Islamiska Förbundet (IFIS)</strong> is loaded for Stockholm and Göteborg only. Other cities show the times of one of those two, so Aladhan is usually more accurate there.</li>
@@ -397,6 +416,12 @@
 
       </div>
     </div>
+  </div>
+
+  <!-- Adhan Player Bar -->
+  <div id="adhan-bar" class="adhan-bar" style="display: none;" role="status">
+    <span id="adhan-bar-text"></span>
+    <button type="button" id="adhan-bar-btn" class="adhan-bar-btn">Stop</button>
   </div>
 
   <!-- Toast Notification Container -->

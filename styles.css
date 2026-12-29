@@ -1399,3 +1399,64 @@ select:focus {
 .help-notes li + li {
   margin-top: 6px;
 }
+
+/* The real checkbox stays reachable by keyboard and screen readers */
+.notify-toggle input {
+  display: block;
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.notify-toggle input:focus-visible + .notify-slider {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.notify-slider {
+  flex-shrink: 0;
+}
+
+.adhan-row {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.adhan-bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1500;
+  width: calc(100% - 32px);
+  max-width: 408px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: #0d462b;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* Keep toasts from covering the Stop button */
+.adhan-bar:not([style*="none"]) ~ .toast-container {
+  bottom: 100px;
+}
+
+.adhan-bar-btn {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 8px 18px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: #0d462b;
+  font: inherit;
+  cursor: pointer;
+}

@@ -332,6 +332,165 @@ function playNotificationSound() {
   }
 }
 
+// ── Full Adhan Playback ─────────────────────────────────────────────────────
+// To change the recording, replace adhan.mp3 and update ADHAN_CREDIT.
+const ADHAN_SRC = 'adhan.mp3';
+const ADHAN_CREDIT = 'Mansour Al-Zahrani';
+// Browsers slow down timers in background tabs, so allow a late start
+const ADHAN_GRACE_MS = 90 * 1000;
+const adhanCheck = document.getElementById('adhan-check');
+const adhanPreviewBtn = document.getElementById('adhan-preview-btn');
+const adhanStatus = document.getElementById('adhan-status');
+const adhanBar = document.getElementById('adhan-bar');
+const adhanBarText = document.getElementById('adhan-bar-text');
+const adhanBarBtn = document.getElementById('adhan-bar-btn');
+const adhanAudio = new Audio();
+let isAdhanEnabled = localStorage.getItem('prayer-adhan') === 'on';
+let isAdhanUnlocked = false;
+let adhanLabel = '';
+let adhanRequest = 0;
+let adhanLoading = null;
+
+// Load the whole file once. Playing it from memory works offline and avoids
+// Safari's problems with range requests through a service worker.
+function loadAdhan() {
+  if (!adhanLoading) {
+    adhanLoading = fetch(ADHAN_SRC)
+      .then(res => {
+        if (!res.ok) throw new Error(`Adhan download failed: ${res.status}`);
+        return res.blob();
+      })
+      .then(blob => { adhanAudio.src = URL.createObjectURL(blob); })
+      .catch(err => {
+        adhanLoading = null;
+        throw err;
+      });
+  }
+  return adhanLoading;
+}
+
+function updateAdhanUi(state = 'idle') {
+  adhanCheck.checked = isAdhanEnabled;
+  adhanPreviewBtn.textContent = state === 'playing' ? 'Stop' : 'Preview';
+  adhanBar.style.display = state === 'idle' ? 'none' : 'flex';
+  adhanBarBtn.textContent = state === 'playing' ? 'Stop' : 'Play';
+  adhanBarText.textContent = state === 'blocked' ? `${adhanLabel}: tap to play the adhan` : `Adhan: ${adhanLabel}`;
+  if (!isAdhanEnabled) {
+    adhanStatus.textContent = 'Off. Turn on to hear the adhan at prayer time.';
+  } else if (!isAudioEnabled) {
+    adhanStatus.textContent = 'On, but sound is muted. Tap the speaker icon at the top to unmute.';
+  } else {
+    adhanStatus.textContent = `✓ On for the prayers selected below. Keep the app open. Muezzin: ${ADHAN_CREDIT}.`;
+  }
+}
+
+async function playAdhan(label) {
+  const request = ++adhanRequest;
+  adhanLabel = label;
+  try {
+    await loadAdhan();
+    if (request !== adhanRequest) return;
+    adhanAudio.muted = false;
+    adhanAudio.currentTime = 0;
+    await adhanAudio.play();
+    isAdhanUnlocked = true;
+    if (request === adhanRequest) updateAdhanUi('playing');
+  } catch (err) {
+    if (request !== adhanRequest) return;
+    if (err.name === 'NotAllowedError') {
+      // The browser needs a tap before it allows sound
+      updateAdhanUi('blocked');
+    } else {
+      updateAdhanUi();
+      showToast('Could not play the adhan. Check your connection.', 'error');
+      playWebAudioChime();
+    }
+  }
+}
+
+function stopAdhan() {
+  adhanRequest += 1;
+  adhanAudio.pause();
+  updateAdhanUi();
+}
+
+function isAdhanPlaying() {
+  return !adhanAudio.paused && !adhanAudio.muted;
+}
+
+// The first tap after opening the app lets us start sound later on our own
+async function unlockAdhan() {
+  if (isAdhanUnlocked || !isAdhanEnabled || !adhanAudio.src || isAdhanPlaying()) return;
+  const request = adhanRequest;
+  try {
+    adhanAudio.muted = true;
+    await adhanAudio.play();
+    isAdhanUnlocked = true;
+    if (request === adhanRequest) {
+      adhanAudio.pause();
+      adhanAudio.currentTime = 0;
+    }
+  } catch (_) {
+    // Still locked: the next tap tries again
+  } finally {
+    if (request === adhanRequest) adhanAudio.muted = false;
+  }
+}
+
+function checkAdhan() {
+  if (!isAdhanEnabled || !isAudioEnabled || !todayTimings) return;
+  const now = new Date();
+  const selectedMap = getNotifySelection();
+  for (const prayer of PRAYERS) {
+    const t = todayTimings[prayer];
+    if (!selectedMap[prayer] || !t) continue;
+    const [h, m] = t.split(':').map(Number);
+    const due = new Date(now);
+    due.setHours(h, m, 0, 0);
+    const late = now - due;
+    if (late < 0 || late > ADHAN_GRACE_MS) continue;
+    // Remembered across reloads and tabs so each adhan plays only once
+    const key = `${prayer}-${toIfisDate(now)}`;
+    if (localStorage.getItem('prayer-adhan-last') === key) continue;
+    localStorage.setItem('prayer-adhan-last', key);
+    playAdhan(`${prayer} (${t})`);
+  }
+}
+
+function setupAdhan() {
+  updateAdhanUi();
+  if (isAdhanEnabled) loadAdhan().catch(() => {});
+
+  adhanCheck.addEventListener('change', () => {
+    isAdhanEnabled = adhanCheck.checked;
+    localStorage.setItem('prayer-adhan', isAdhanEnabled ? 'on' : 'off');
+    if (!isAdhanEnabled) {
+      stopAdhan();
+      return;
+    }
+    if (!isAudioEnabled) setAudioEnabled(true);
+    updateAdhanUi(isAdhanPlaying() ? 'playing' : 'idle');
+    loadAdhan().catch(() => showToast('Could not download the adhan. Check your connection.', 'error'));
+  });
+
+  const toggle = () => (isAdhanPlaying() ? stopAdhan() : playAdhan(adhanLabel || 'Preview'));
+  adhanBarBtn.addEventListener('click', toggle);
+  adhanPreviewBtn.addEventListener('click', () => {
+    if (!isAdhanPlaying()) adhanLabel = 'Preview';
+    toggle();
+  });
+  adhanAudio.addEventListener('ended', () => updateAdhanUi());
+  // Paused from outside the page, for example by headphones or a phone call
+  adhanAudio.addEventListener('pause', () => {
+    if (!adhanAudio.muted && !adhanAudio.ended) updateAdhanUi();
+  });
+  document.addEventListener('click', unlockAdhan);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkAdhan();
+  });
+  setInterval(checkAdhan, 5000);
+}
+
 // Fallback Web Audio API Bell Chime
 function playWebAudioChime() {
   try {
@@ -799,6 +958,22 @@ async function subscribeToPush(timings) {
   }
 }
 
+// Changing city or source while viewing another day must still update today's
+// times, because alerts and the adhan use them
+async function refreshTodayTimings() {
+  if (dayOffset === 0) return;
+  const token = loadToken;
+  const place = getSelectedPlace();
+  const today = new Date();
+  todayTimings = null;
+  let timings = null;
+  if (getSelectedSource() === 'ifis') timings = await fetchIfis(place, toIfisDate(today));
+  if (!timings) {
+    try { timings = await fetchAladhan(place, toAladhanDate(today)); } catch (_) {}
+  }
+  if (timings && token === loadToken) todayTimings = timings;
+}
+
 function clearNotifyTimers() {
   if (notifyInterval) {
     clearInterval(notifyInterval);
@@ -823,7 +998,8 @@ function checkAndNotify() {
 
     if (h === nowH && m === nowM && !notifiedKeys[key]) {
       notifiedKeys[key] = true;
-      playNotificationSound();
+      // The full adhan replaces the short chime
+      if (!isAdhanEnabled) playNotificationSound();
       
       if ('Notification' in window && Notification.permission === 'granted') {
         if (navigator.serviceWorker && navigator.serviceWorker.controller) {
@@ -1207,7 +1383,6 @@ async function handleNotifyToggle() {
     if (timings) scheduleNotifications(timings);
   } else {
     clearNotifyTimers();
-    todayTimings = null;
     localStorage.setItem('prayer-notify', 'off');
     notifyStatus.textContent = 'Prayer alerts disabled';
   }
@@ -1269,6 +1444,7 @@ function handleGpsLocation() {
     placeSelect.value = nearestKey;
     localStorage.setItem('prayer-place', nearestKey);
     loadPrayerTimes();
+    refreshTodayTimings();
     updateQiblaDisplay();
     showToast(`Detected location: ${PLACES[nearestKey].name}`, 'success');
   }, () => {
@@ -1278,6 +1454,8 @@ function handleGpsLocation() {
 }
 
 // Theme & Audio Controls
+let setAudioEnabled = () => {};
+
 function initThemeAndAudio() {
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
   const applyTheme = () => {
@@ -1300,12 +1478,21 @@ function initThemeAndAudio() {
     audioIconOff.style.display = isAudioEnabled ? 'none' : '';
   }
 
+  setAudioEnabled = (enabled) => {
+    isAudioEnabled = enabled;
+    localStorage.setItem('prayer-audio', enabled ? 'on' : 'off');
+    updateAudioIcons();
+  };
+
   updateAudioIcons();
   audioToggleBtn.addEventListener('click', () => {
-    isAudioEnabled = !isAudioEnabled;
-    localStorage.setItem('prayer-audio', isAudioEnabled ? 'on' : 'off');
-    updateAudioIcons();
-    if (isAudioEnabled) playNotificationSound();
+    setAudioEnabled(!isAudioEnabled);
+    if (isAudioEnabled) {
+      playNotificationSound();
+      updateAdhanUi(isAdhanPlaying() ? 'playing' : 'idle');
+    } else {
+      stopAdhan();
+    }
   });
 }
 
@@ -1349,12 +1536,14 @@ function init() {
   placeSelect.addEventListener('change', () => {
     localStorage.setItem('prayer-place', placeSelect.value);
     loadPrayerTimes();
+    refreshTodayTimings();
     updateQiblaDisplay();
   });
 
   sourceSelect.addEventListener('change', () => {
     localStorage.setItem('prayer-source', sourceSelect.value);
     loadPrayerTimes();
+    refreshTodayTimings();
   });
 
   gpsBtn.addEventListener('click', handleGpsLocation);
@@ -1409,6 +1598,7 @@ function init() {
     });
   });
 
+  setupAdhan();
   setInterval(checkDayRollover, 15000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkDayRollover();

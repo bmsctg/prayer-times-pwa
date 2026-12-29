@@ -1,5 +1,5 @@
 // Service Worker for Prayer Times
-const CACHE_NAME = 'prayer-times-v11';
+const CACHE_NAME = 'prayer-times-v12';
 const ASSETS = [
   './',
   './index.html',
